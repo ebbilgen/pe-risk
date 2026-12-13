@@ -1,0 +1,958 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Preeklampsi Risk Hesaplayıcısı · FMF</title>
+<meta name="claude:search" content="Birinci trimester preterm preeklampsi riskini FMF yarışan riskler modeliyle hesaplayan, telefona uygun bir klinik hesaplayıcı. Anne özellikleri ile MAP, UtA-PI, PlGF ve PAPP-A MoM değerleri girilir; sonuç 1/N risk, eşik durumu ve doğum haftası dağılım eğrisi olarak gösterilir. Lacivert sonuç şeridi, alt sekme çubuğu; eğitim amaçlı preeclampsia risk calculator.">
+
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1F3864">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PE Risk">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caladea:wght@700&family=Carlito:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE    clinical, calm, exact: a bedside instrument, not a brochure
+   IDEA     the FMF risk printout folded into a pocket card that recalculates as you type
+   PICTURE  the patient's own delivery-with-PE curve, tail below 37 wk shaded, next to one large 1/N readout
+   COLOUR+TYPE archive navy #1F3864 field, teal #2C7A7B support, risk red accent; Caladea heads, Carlito text, Plex Mono numerals
+   LAYOUT   phone: navy result strip on top, one pane at a time, tab bar under the thumb; >=960px inputs left, result right */
+:root{
+  --strip:#1F3864; --head:#1F3864; --teal:#2C7A7B; --teal-soft:#E3F1F1;
+  --bg:#FFFFFF; --ink:#1B2433; --muted:#566273; --line:#D8DEE8; --soft:#F1F4F8; --field:#FFFFFF; --tab:#FFFFFF;
+  --low:#2E7D55; --low-bg:#E6F3EB; --mid:#8F5D00; --mid-bg:#FBF0D9; --high:#B3362E; --high-bg:#FCE7E5;
+  --warn-bg:#FFF6E6; --warn-line:#E9C98C; --warn-ink:#6B4308; --prior:#7C8796; --grid:#E5EAF0;
+  --sans:Calibri,Carlito,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --serif:Cambria,Caladea,Georgia,"Times New Roman",serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --strip:#13233F; --head:#B7C9EE; --teal:#5DBABB; --teal-soft:#14343A;
+  --bg:#0D1420; --ink:#E7ECF3; --muted:#A4AFBF; --line:#2A3648; --soft:#172233; --field:#111A28; --tab:#101827;
+  --low:#5CC08C; --low-bg:#12301F; --mid:#E2A63A; --mid-bg:#33280F; --high:#F07D73; --high-bg:#3B1B19;
+  --warn-bg:#2D2413; --warn-line:#6B5320; --warn-ink:#F0D9A8; --prior:#8E99AA; --grid:#223044; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --strip:#13233F; --head:#B7C9EE; --teal:#5DBABB; --teal-soft:#14343A;
+  --bg:#0D1420; --ink:#E7ECF3; --muted:#A4AFBF; --line:#2A3648; --soft:#172233; --field:#111A28; --tab:#101827;
+  --low:#5CC08C; --low-bg:#12301F; --mid:#E2A63A; --mid-bg:#33280F; --high:#F07D73; --high-bg:#3B1B19;
+  --warn-bg:#2D2413; --warn-line:#6B5320; --warn-ink:#F0D9A8; --prior:#8E99AA; --grid:#223044; color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+button{font:inherit;color:inherit}
+a{color:var(--teal)}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.src{font-style:italic;color:var(--muted);font-size:13px}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+</style>
+</head>
+<body>
+
+<style>
+.strip{position:sticky;top:0;z-index:30;background:var(--strip);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px 10px}
+.strip-btn{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;width:100%;max-width:640px;margin:0 auto;background:none;border:0;padding:0;color:inherit;text-align:left;cursor:pointer;min-height:44px}
+.strip-lbl{display:block;font-size:13px;opacity:.86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip-val{display:block;font-family:var(--mono);font-size:22px;font-weight:600;line-height:1.15;white-space:nowrap}
+.spark{width:84px;height:36px;display:block}
+.sp-post{fill:none;stroke:#fff;stroke-width:1.8}
+.sp-prior{fill:none;stroke:rgba(255,255,255,.55);stroke-width:1.2;stroke-dasharray:3 3}
+.sp-37{stroke:rgba(255,255,255,.55);stroke-width:1}
+.sp-area{fill-opacity:.7}.sp-area.low{fill:#7FD3A6}.sp-area.mid{fill:#F2C062}.sp-area.high{fill:#FF8F84}
+.stat{font-size:13px;font-weight:700;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.stat.pos{background:#FCE7E5;color:#9E2C25}.stat.neg{background:#E6F3EB;color:#22603F}.stat.na{background:rgba(255,255,255,.16);color:#fff}
+.hdr{display:none}
+.hdr h1{font-family:var(--serif);color:var(--head);font-size:34px;line-height:1.08;margin:4px 0 8px;text-wrap:balance}
+.hdr .kick{color:var(--teal);font-size:13px;font-weight:700;margin:0}
+.hdr .sub{color:var(--muted);margin:0;max-width:70ch}
+@media (min-width:960px){.strip{display:none}.hdr{display:block;max-width:1180px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 28px) 32px 4px}}
+</style>
+<header class="strip">
+  <button type="button" class="strip-btn" id="stripBtn" aria-label="Sonuç bölümünü aç">
+    <span><span class="strip-lbl">FMF · preterm PE &lt;37 hf</span><span class="strip-val" id="sVal">—</span></span>
+    <svg class="spark" id="spark" viewBox="0 0 84 36" aria-hidden="true"></svg>
+    <span class="stat na" id="sStat">—</span>
+  </button>
+</header>
+<header class="hdr">
+  <p class="kick">FMF yarışan riskler modeli · 11⁺⁰–14⁺¹ hafta · v3</p>
+  <h1>Preeklampsi risk hesaplayıcısı</h1>
+  <p class="sub">Anne özellikleri ve MAP, UtA-PI, PlGF, PAPP-A (MoM) ile kişiye özgü preterm preeklampsi riski. Eğitim amaçlıdır; resmî FMF hesaplayıcısının yerine geçmez.</p>
+</header>
+
+<style>
+.app{max-width:640px;margin:0 auto;padding:4px 16px calc(84px + env(safe-area-inset-bottom,0px))}
+.pane{display:none}
+.pane.on{display:block}
+.pane h2{font-family:var(--serif);color:var(--teal);font-size:20px;line-height:1.2;margin:18px 0 10px}
+.pane h3{font-size:16px;margin:0}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.phead h2{margin-bottom:10px}
+.grp{margin-top:20px}
+.lbl,.fld label{display:block;font-weight:700;margin:0 0 6px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.inw{position:relative}
+.in{width:100%;min-height:46px;font-family:var(--mono);font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 40px 10px 12px;outline:none;-webkit-appearance:none;appearance:none}
+.in.nu{padding-right:12px}
+.in:focus-visible{border-color:var(--teal);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--teal) 28%,transparent)}
+.in[aria-invalid="true"]{border-color:var(--high);background:var(--high-bg)}
+.unit{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:13px;color:var(--muted);pointer-events:none}
+.err{color:var(--high);font-size:13px;margin-top:4px}
+.err:empty{display:none}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:4px;background:var(--soft);padding:4px;border-radius:12px}
+.seg.s2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.seg.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg button{min-height:44px;border:0;background:transparent;color:var(--muted);font-weight:700;line-height:1.15;padding:6px 8px;border-radius:9px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--field);color:var(--teal);box-shadow:0 1px 3px rgba(16,28,48,.18)}
+.seg.mini{display:inline-grid;grid-template-columns:repeat(3,auto);padding:3px}
+.seg.mini button{min-height:40px;padding:4px 12px;font-family:var(--mono)}
+.chips{display:grid;gap:8px;margin-top:20px}
+.chip{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;text-align:left;border:1px solid var(--line);background:var(--field);border-radius:12px;padding:10px 12px;cursor:pointer}
+.chip[aria-checked="true"]{border-color:var(--teal);background:var(--teal-soft)}
+.chip .ct{font-weight:700}
+.chip .cs{display:block;font-size:13px;color:var(--muted);font-weight:400;margin-top:2px}
+.knob{width:42px;height:24px;flex:0 0 auto;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
+.knob::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+[aria-checked="true"] > .knob{background:var(--teal)}
+[aria-checked="true"] > .knob::after{left:20px}
+.extag{background:var(--teal-soft);border-radius:10px;padding:8px 12px;font-size:13px;margin:0 0 14px}
+.btn{min-height:46px;border:0;border-radius:10px;padding:10px 18px;background:var(--teal);color:#fff;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:default}
+.btn-ghost{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--field);color:var(--teal);font-weight:700;cursor:pointer}
+.lnk{background:none;border:0;padding:10px 2px;margin:-10px 0;color:var(--teal);text-decoration:underline;cursor:pointer;font-size:inherit}
+.nextrow{margin-top:22px;display:flex;justify-content:flex-end}
+@media (max-width:380px){.row3{grid-template-columns:repeat(2,minmax(0,1fr))}.row3 .fld:last-child{grid-column:1/-1}}
+</style>
+<main class="app" id="app">
+
+<section class="pane on" id="p-hasta" role="tabpanel" aria-labelledby="t-hasta">
+  <div class="phead"><h2>Anne özellikleri ve öykü</h2><button type="button" class="btn-ghost" id="newPt">Yeni hasta</button></div>
+  <p class="extag" id="exTag">Örnek değerlerle açıldı. Kendi hastanız için <b>Yeni hasta</b> ile alanları temizleyin.</p>
+  <div class="row3">
+    <div class="fld"><label for="age">Yaş</label><div class="inw"><input class="in" id="age" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"><span class="unit">yıl</span></div><div class="err" id="ageErr" aria-live="polite"></div></div>
+    <div class="fld"><label for="weight">Ağırlık</label><div class="inw"><input class="in" id="weight" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"><span class="unit">kg</span></div><div class="err" id="weightErr" aria-live="polite"></div></div>
+    <div class="fld"><label for="height">Boy</label><div class="inw"><input class="in" id="height" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"><span class="unit">cm</span></div><div class="err" id="heightErr" aria-live="polite"></div></div>
+  </div>
+
+  <div class="grp">
+    <span class="lbl" id="l-race">Etnik köken</span>
+    <div class="seg" role="group" aria-labelledby="l-race" data-field="race">
+      <button type="button" data-v="white">Beyaz</button><button type="button" data-v="black">Siyahi</button><button type="button" data-v="southAsian">Güney Asyalı</button><button type="button" data-v="eastAsian">Doğu Asyalı</button><button type="button" data-v="mixed">Karışık</button>
+    </div>
+    <p class="hint">FMF hesaplayıcısının kategorileri.</p>
+  </div>
+
+  <div class="grp">
+    <span class="lbl" id="l-conc">Gebeliğin elde edilmesi</span>
+    <div class="seg s3" role="group" aria-labelledby="l-conc" data-field="conception">
+      <button type="button" data-v="spontaneous">Spontan</button><button type="button" data-v="ovulation">Ovülasyon indüksiyonu</button><button type="button" data-v="ivf">IVF</button>
+    </div>
+  </div>
+
+  <div class="grp">
+    <span class="lbl" id="l-hist">Obstetrik öykü</span>
+    <div class="seg s3" role="group" aria-labelledby="l-hist" data-field="history">
+      <button type="button" data-v="nulliparous">Nullipar</button><button type="button" data-v="parousNoPE">Multipar, PE yok</button><button type="button" data-v="prevPE">Önceki PE</button>
+    </div>
+    <div id="parBox" class="grp" hidden>
+      <div class="row2">
+        <div class="fld"><label for="gaPrev">Son doğumun haftası</label><div class="inw"><input class="in" id="gaPrev" type="text" inputmode="decimal" autocomplete="off"><span class="unit">hf</span></div><div class="err" id="gaPrevErr" aria-live="polite"></div></div>
+        <div class="fld" id="intervalFld"><label for="interval">Gebelikler arası</label><div class="inw"><input class="in" id="interval" type="text" inputmode="decimal" autocomplete="off"><span class="unit">yıl</span></div><div class="err" id="intervalErr" aria-live="polite"></div></div>
+      </div>
+      <p class="hint" id="parHint"></p>
+    </div>
+  </div>
+
+  <div class="chips">
+    <button type="button" class="chip" role="switch" aria-checked="false" data-flag="ch"><span><span class="ct">Kronik hipertansiyon</span><span class="cs">KHT varsa ağırlık, anne PE öyküsü ve diyabet terimleri uygulanmaz; iki ortalamanın küçüğü alınır <span class="src">(Wright 2015)</span></span></span><span class="knob"></span></button>
+    <button type="button" class="chip" role="switch" aria-checked="false" data-flag="dm"><span class="ct">Diyabet (tip 1 veya 2)</span><span class="knob"></span></button>
+    <button type="button" class="chip" role="switch" aria-checked="false" data-flag="sleAps"><span class="ct">SLE veya antifosfolipid sendromu</span><span class="knob"></span></button>
+    <button type="button" class="chip" role="switch" aria-checked="false" data-flag="famHx"><span><span class="ct">Annede preeklampsi öyküsü</span><span class="cs">Hastanın annesinde</span></span><span class="knob"></span></button>
+  </div>
+  <p class="hint">Eğitim amaçlı modeldir; resmî FMF hesaplayıcısının yerine geçmez. <button type="button" class="lnk" data-go="bilgi">Ayrıntılar</button></p>
+  <div class="nextrow"><button type="button" class="btn" data-go="belirtec">Belirteçlere geç</button></div>
+</section>
+
+<style>
+.mk{padding:14px 0;border-top:1px solid var(--line)}
+.mk:first-child{border-top:0;padding-top:4px}
+.mk-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mk-n{font-weight:700}
+.mk-s{font-size:13px;color:var(--muted)}
+.sw{display:inline-flex;align-items:center;gap:8px;min-height:44px;border:0;background:none;cursor:pointer;color:var(--muted);font-size:13px;padding:0 2px;white-space:nowrap}
+.mk-b{display:flex;align-items:center;gap:12px;margin-top:4px}
+.mk-b input[type=range]{flex:1 1 auto;height:44px;margin:0;accent-color:var(--teal)}
+.mk-b .in{width:96px;flex:0 0 auto;text-align:right}
+.mk.off input[type=range]{opacity:.4}
+</style>
+<section class="pane" id="p-belirtec" role="tabpanel" aria-labelledby="t-belirtec">
+  <h2>Biyobelirteçler (MoM)</h2>
+  <p class="hint" style="margin-bottom:10px">Değer girilen belirteç hesaba katılır, boş bırakılan katılmaz. MoM değerlerini FMF uyumlu yazılımdan alın.</p>
+  <div id="markers"></div>
+  <p class="err" id="covWarn" hidden>Kovaryans matrisi pozitif tanımlı değil; Bilgi → Model parametreleri bölümündeki korelasyonları kontrol edin. Belirteçler şu an hesaba katılmıyor.</p>
+  <div class="nextrow"><button type="button" class="btn" data-go="sonuc">Sonucu gör</button></div>
+</section>
+
+<style>
+.res{border-radius:16px;padding:16px 18px;margin-top:14px;background:var(--soft)}
+.res.low{background:var(--low-bg)}.res.mid{background:var(--mid-bg)}.res.high{background:var(--high-bg)}
+.res .tone{color:var(--ink)}.res.low .tone{color:var(--low)}.res.mid .tone{color:var(--mid)}.res.high .tone{color:var(--high)}
+.rlab{font-weight:700}
+.rrow{display:flex;align-items:flex-end;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
+.big{font-family:var(--mono);font-weight:600;font-size:clamp(44px,13vw,60px);line-height:1;letter-spacing:-.01em;margin-top:6px;white-space:nowrap}
+.pct{font-family:var(--mono);font-size:20px;font-weight:600;text-align:right}
+.rst{font-weight:700;text-align:right}
+.res p{margin:10px 0 0}
+.incl{font-size:13px;color:var(--muted)}
+.thr ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+.thr li{display:flex;gap:8px;align-items:baseline}
+.dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto;background:var(--line);transform:translateY(1px)}
+.dot.pos{background:var(--high)}.dot.neg{background:var(--low)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.tile{border-top:2px solid var(--line);padding-top:8px}
+.tile .tl{font-size:13px;color:var(--muted)}
+.tile .tv{font-family:var(--mono);font-size:20px;font-weight:600;white-space:nowrap}
+.fig{position:relative;height:clamp(200px,56vw,280px);margin-top:4px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ch-grid{stroke:var(--grid);stroke-width:1}.ch-axis{stroke:var(--line);stroke-width:1}
+.ch-tick,.ch-rl,.ch-empty{fill:var(--muted);font-family:var(--mono);font-size:13px}
+.ch-prior{fill:none;stroke:var(--prior);stroke-width:1.6;stroke-dasharray:5 4}
+.ch-post{fill:none;stroke:var(--teal);stroke-width:2.6}
+.ch-area{fill-opacity:.22}.ch-area.low{fill:var(--low)}.ch-area.mid{fill:var(--mid)}.ch-area.high{fill:var(--high)}
+.ch-r37{stroke:var(--high);stroke-width:1.3}.ch-ref{stroke:var(--mid);stroke-width:1;stroke-dasharray:3 3}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted);margin:6px 0 0}
+.sw-l{display:inline-block;width:18px;vertical-align:middle;margin-right:6px;border-top:2.6px solid var(--teal)}
+.sw-l.d{border-top:2px dashed var(--prior)}
+.copyrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+textarea.copy{width:100%;min-height:170px;margin-top:10px;font-family:var(--mono);font-size:13px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px}
+.asp{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.asp.pos{border-color:var(--high);background:var(--high-bg)}
+.asp-k{font-size:13px;font-weight:700;color:var(--teal);margin:0}
+.asp.pos .asp-k{color:var(--high)}
+.asp h3{font-family:var(--serif);font-size:20px;margin:4px 0 6px}
+.asp.pos h3{color:var(--high)}
+.asp p{margin:6px 0}
+.note{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--soft)}
+.note.ch{border-left:4px solid var(--mid)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.tbl th{background:#1F3864;color:#fff;font-weight:700;text-align:left;padding:8px 9px;font-size:13px}
+.tbl td{padding:8px 9px;border-bottom:1px solid var(--line)}
+.tbl tr:nth-child(even) td{background:var(--soft)}
+.tbl .r{text-align:right;font-family:var(--mono);white-space:nowrap}
+.tbl tr.sel td{font-weight:700}
+@media (max-width:600px){.tbl{font-size:13px}.tbl td,.tbl th{padding:7px 6px}}
+</style>
+<section class="pane" id="p-sonuc" role="tabpanel" aria-labelledby="t-sonuc">
+  <div class="res" id="res" aria-live="polite">
+    <div class="rlab tone">Preterm preeklampsi · &lt;37 hafta</div>
+    <div class="rrow">
+      <div class="big tone" id="rBig">—</div>
+      <div><div class="pct tone" id="rPct"></div><div class="rst tone" id="rStatus"></div></div>
+    </div>
+    <p id="rCmp"></p>
+    <p class="incl" id="rIncl"></p>
+  </div>
+
+  <div class="grp thr">
+    <span class="lbl" id="l-thr">Karar eşiği</span>
+    <div class="seg s2" role="group" aria-labelledby="l-thr" data-field="thr">
+      <button type="button" data-v="150">1/150 · FMF</button><button type="button" data-v="100">1/100 · ASPRE</button>
+    </div>
+    <ul>
+      <li><span class="dot" id="d150"></span><span><b>1/150</b> <span id="t150">—</span> <span class="src">(FMF önerisi, ağırlıklı Beyaz popülasyon; Tan UOG 2018)</span></span></li>
+      <li><span class="dot" id="d100"></span><span><b>1/100</b> <span id="t100">—</span> <span class="src">(ASPRE uygunluk eşiği; Rolnik NEJM 2017, RKÇ)</span></span></li>
+    </ul>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="tl">Erken PE · &lt;32 hf</div><div class="tv" id="r32">—</div><div class="tl num" id="r32p"></div></div>
+    <div class="tile"><div class="tl">Term PE · 37–42 hf</div><div class="tv" id="rTerm">—</div><div class="tl num" id="rTermp"></div></div>
+  </div>
+
+  <div class="grp">
+    <div class="phead"><h2>Doğum haftası dağılımı</h2>
+      <div class="seg mini" role="group" aria-label="Taralı alan eşiği" data-field="shade"><button type="button" data-v="32">&lt;32</button><button type="button" data-v="34">&lt;34</button><button type="button" data-v="37">&lt;37</button></div>
+    </div>
+    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Önsel ve sonsal preeklampsi ile doğum haftası dağılımları"></svg></div>
+    <p class="legend"><span><span class="sw-l"></span>Sonsal (belirteçlerle)</span><span><span class="sw-l d"></span>Önsel (yalnız anne özellikleri)</span><span id="lgArea"></span><span>Yatay eksen: gebelik haftası</span></p>
+  </div>
+
+  <div class="grp">
+    <div class="copyrow"><button type="button" class="btn" id="copyBtn">Özeti kopyala</button><span class="hint" id="copyMsg" aria-live="polite"></span></div>
+    <div id="copyBox" hidden><textarea class="copy" id="copyTa" readonly aria-label="Sonuç özeti"></textarea></div>
+  </div>
+
+  <section class="asp" id="aspCard" aria-live="polite"></section>
+
+  <div class="grp">
+    <h2>Seçili belirteçlerin performansı</h2>
+    <table class="tbl">
+      <thead><tr><th>YPO %10'da saptama</th><th class="r">&lt;32</th><th class="r">&lt;37</th><th class="r">≥37</th></tr></thead>
+      <tbody>
+        <tr class="sel"><td id="pfName">—</td><td class="r" id="pf1">—</td><td class="r" id="pf2">—</td><td class="r" id="pf3">—</td></tr>
+        <tr><td>Yalnız anne faktörleri</td><td class="r">%52,6</td><td class="r">%44,8</td><td class="r">%33,5</td></tr>
+        <tr><td>MAP + UtA-PI + PlGF</td><td class="r">%89,7</td><td class="r">%74,8</td><td class="r">%41,0</td></tr>
+      </tbody>
+    </table>
+    <p class="src">Gözlenen saptama oranları: Tan ve ark. UOG 2018;52:186–95, Tablo 2 (n=61 174; prospektif tarama). PAPP-A, PlGF içeren kombinasyonlara anlamlı katkı sağlamadı.</p>
+  </div>
+</section>
+
+<style>
+.banner{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:12px;padding:12px 14px;margin-top:14px}
+.inst{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:14px}
+.inst p{margin:6px 0}
+details.acc{border-top:1px solid var(--line);margin-top:10px}
+details.acc:first-of-type{margin-top:18px}
+details.acc>summary{list-style:none;cursor:pointer;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-family:var(--serif);font-weight:700;color:var(--teal);font-size:20px}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary::after{content:"+";font-family:var(--mono);color:var(--muted);font-size:20px}
+details.acc[open]>summary::after{content:"−"}
+.acc-b{padding:0 0 14px}
+.acc-b p{margin:8px 0}
+.formula{font-family:var(--mono);font-size:13px;background:var(--soft);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;line-height:1.55;margin:8px 0}
+.pgroup{margin-top:16px}
+.pgroup h3{color:var(--head)}
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr) 124px;gap:6px 10px;align-items:center;margin-top:8px}
+.pgrid label{font-size:15px}
+.pgrid .in{min-height:44px;padding:6px 8px;text-align:right}
+.pgrid .in.changed{border-color:var(--mid);background:var(--mid-bg)}
+.badge{font-family:var(--sans);font-size:13px;font-weight:700;color:var(--mid);background:var(--mid-bg);border-radius:999px;padding:2px 9px;margin-left:8px}
+ol.chg,ol.refs{padding-left:20px;margin:8px 0}
+ol.chg li,ol.refs li{margin:7px 0}
+ol.refs{font-size:15px}
+</style>
+<section class="pane" id="p-bilgi" role="tabpanel" aria-labelledby="t-bilgi">
+  <div class="banner" role="note">
+    <b>Eğitim ve akademik kullanım içindir; tek başına klinik karar aracı değildir.</b>
+    Yayımlanmış FMF parametreleri kullanılır: anne faktörleri <i>Wright 2015 (Tablo 2)</i>, belirteç olabilirlikleri <i>Akolekar 2013 (Tablo 1–2)</i>.
+    FMF'in çevrimiçi hesaplayıcısı (2018 sürümü) daha güncel belirteç parametreleri ve kendi MoM denklemlerini kullandığından sonuçlar farklılık gösterebilir.
+    Hastaya yönelik risk için resmî hesaplayıcıyı kullanın: <a href="https://fetalmedicine.org/research/assess/preeclampsia/first-trimester" target="_blank" rel="noopener">fetalmedicine.org</a>.
+  </div>
+  <div class="inst" id="install">
+    <h3>Ana ekrana ekle</h3>
+    <p><b>iPhone:</b> Safari'de bu sayfayı açın → Paylaş → <b>Ana Ekrana Ekle</b>.</p>
+    <p><b>Android:</b> Chrome'da ⋮ menüsü → <b>Uygulamayı yükle</b> veya <b>Ana ekrana ekle</b>.</p>
+    <p class="hint">İlk açılıştan sonra internet olmadan da çalışır. Hasta verisi cihazda saklanmaz.</p>
+  </div>
+
+  <details class="acc">
+    <summary>Model nasıl çalışır?</summary>
+    <div class="acc-b">
+      <p>Yarışan riskler yaklaşımında her gebenin, gebelik sonsuza dek sürseydi <b>preeklampsi nedeniyle doğum yapacağı hafta</b> (T) için kişiye özgü bir Gauss dağılımı vardır; belirli bir haftadan önce PE gelişip gelişmemesi, doğumun PE'den önce mi sonra mı gerçekleşeceği arasındaki "yarışa" bağlıdır <span class="src">(Wright 2015; Wright 2020)</span>.</p>
+      <p><b>1. Önsel dağılım</b>: anne faktörleri ortalamayı kaydırır; risk artışı dağılımı sola kaydırır <span class="src">(Wright 2015, Tablo 2)</span>.</p>
+      <div class="formula">μ = 54,3637 − 0,206886·(yaş−35)₊ + 0,117110·(boy−164)
+    − 2,6786 [Siyahi] − 1,1290 [Güney Asyalı] − 3,0519 [SLE/APS]
+    − 1,6327 [IVF] + parite terimi
+  KHT yoksa: − 0,0694096·(ağırlık−69) − 1,7154 [anne PE] − 3,3899 [DM]
+  KHT varsa: − 7,2897  →  μ = min(μ_KHT, μ_KHT-yok)
+Önceki PE:       − 8,1667 + 0,0271988·(GA_son − 24)²
+Multipar PE-yok: − 4,3350 − 4,15137651·I⁻¹ + 9,21473572·I⁻⁰·⁵
+                 + 0,01549673·(GA_son − 24)²     (I = yıl)
+σ = 6,8833 hafta</div>
+      <p><b>2. Belirteç olabilirliği</b>: PE'li gebeliklerde log₁₀MoM ortalaması PE ile doğum haftasına doğrusal bağlıdır ve sıfıra ulaştıktan sonra sıfır kabul edilir <span class="src">(Akolekar 2013, Tablo 1 + düzeltme; O'Gorman 2016 yöntemi)</span>.</p>
+      <div class="formula">m(t) = a + b·t   (işaret değişince 0)
+UtA-PI: a=0,642102  b=−0,015173   → 0 noktası ≈ 42,3 hf
+MAP:    a=0,114859  b=−0,002115   → ≈ 54,3 hf (termde de yüksek)
+PAPP-A: a=−0,656448 b=0,015555    → ≈ 42,2 hf
+PlGF:   a=−0,861296 b=0,020221    → ≈ 42,6 hf</div>
+      <p><b>3. Bayes güncellemesi</b>: sonsal dağılım sayısal olarak hesaplanır (0,05 haftalık ızgara).</p>
+      <div class="formula">p(t | x) ∝ φ((t−μ)/σ) · N(x ; m(t), Σ)
+Risk(&lt;c) = ∫ p(t | x) dt   (−∞ … c)
+Term PE = P(37 ≤ T &lt; 42)</div>
+      <p><b>Uygulama tercihi:</b> O'Gorman 2016'daki "ortak kovaryans matrisi" varsayımına uygun olarak Σ için Akolekar 2013 Tablo 2'deki <i>etkilenmemiş gebelik</i> SD ve korelasyonları kullanıldı. Tüm değerler "Model parametreleri" bölümünden değiştirilebilir.</p>
+      <p><b>Bilinen sınırlılıklar:</b> FMF çevrimiçi hesaplayıcısının güncel belirteç parametreleri (O'Gorman 2016 ve sonrası) ve güncellenmiş MoM denklemleri (Tan 2018, Ek 1) açık tam metinlere erişilemediği için dahil edilemedi; sonuçlar resmî hesaplayıcıdan farklı olabilir. Model gelişim popülasyonu Birleşik Krallık kaynaklıdır; farklı popülasyonlarda MoM ayarlaması gerekebilir <span class="src">(Tan 2018)</span>.</p>
+    </div>
+  </details>
+
+  <details class="acc">
+    <summary><span>Model parametreleri<span class="badge" id="customBadge" hidden>özel değerler</span></span></summary>
+    <div class="acc-b">
+      <p class="hint">Varsayılanlar yayımlanmış değerlerdir. Değiştirdiğiniz değerler yalnızca bu cihazdaki tarayıcıda saklanır ve vurgulanır; özete "özel parametreler" uyarısı eklenir. Negatif değer için tam klavye açılır.</p>
+      <div id="params"></div>
+      <div style="margin-top:14px"><button type="button" class="btn" id="resetBtn">Varsayılanlara dön</button></div>
+    </div>
+  </details>
+
+  <details class="acc">
+    <summary>Sürüm notları</summary>
+    <div class="acc-b">
+      <p><b>v3 · mobil uygulama (06.12.2026)</b></p>
+      <ol class="chg">
+        <li>Telefon düzeni: üstte sabit sonuç şeridi (canlı mini dağılım eğrisiyle), altta sekme çubuğu (Hasta · Belirteç · Sonuç · Bilgi). Geniş ekranda iki sütun.</li>
+        <li>Dokunmatik kullanım: en az 44 px dokunma hedefleri, 16 px giriş alanları (iPhone'da yakınlaştırma yapmaz), ondalık klavye; virgül veya nokta kabul edilir.</li>
+        <li>Güvenli giriş: <b>Yeni hasta</b> tüm alanları boşaltır; eksik veya aralık dışı değerde risk gösterilmez, değer sessizce düzeltilmez. Değeri girilen belirteç otomatik hesaba katılır; boş belirteç katılmaz.</li>
+        <li><b>Özeti kopyala</b>: sonuç, girdiler ve model bilgisi hasta dosyasına yapıştırılabilir metin olarak.</li>
+        <li>Hasta verisi cihazda saklanmaz; yalnızca değiştirilen model parametreleri bu tarayıcıda kalır.</li>
+        <li>Kurulabilir çevrimdışı paket (PWA): HTTPS bir adreste barındırıldığında ana ekran simgesi ve internetsiz çalışma.</li>
+        <li>Hesaplama motoru ve parametreler v2 ile birebir aynıdır.</li>
+      </ol>
+      <p><b>v2 · FMF kaynak taraması</b></p>
+      <ol class="chg">
+        <li>Anne faktörleri: Wright 2015 Tablo 2'deki yayımlanmış katsayılar (sabit 54,3637; SS 6,8833).</li>
+        <li>Kronik HT etkileşimi: ağırlık, anne PE öyküsü ve diyabet yalnız KHT olmayanlarda; KHT'de iki ortalamanın küçüğü.</li>
+        <li>Önceki PE yok multipar: gebelikler arası süre fraksiyonel polinomla (I⁻¹, I⁻⁰·⁵) ve son doğum haftası girdisi.</li>
+        <li>Önceki PE: risk son doğum haftasına bağlı.</li>
+        <li>Ovülasyon indüksiyonu, Doğu Asyalı ve Karışık kökenin öncül modelde terimi yok, etkisi 0.</li>
+        <li>Biyobelirteçler: gerçek Bayes olabilirliği; PlGF sabiti düzeltme notuna göre −0,861296.</li>
+        <li>Karar eşiği 1/150 (FMF) ve 1/100 (ASPRE) seçilebilir; tarama penceresi 11⁺⁰–14⁺¹ hafta.</li>
+      </ol>
+    </div>
+  </details>
+
+  <details class="acc" open>
+    <summary>Kaynaklar</summary>
+    <div class="acc-b">
+      <ol class="refs">
+        <li>Wright D, Syngelaki A, Akolekar R, Poon LC, Nicolaides KH. Competing risks model in screening for preeclampsia by maternal characteristics and medical history. <i>Am J Obstet Gynecol</i> 2015;213:62.e1–10. <span class="src">Öncül model, Tablo 2</span></li>
+        <li>Akolekar R, Syngelaki A, Poon L, Wright D, Nicolaides KH. Competing risks model in early screening for preeclampsia by biophysical and biochemical markers. <i>Fetal Diagn Ther</i> 2013;33:8–15 (+ düzeltme: PlGF sabiti −0,861296). <span class="src">Belirteç parametreleri, Tablo 1–2</span></li>
+        <li>O'Gorman N, Wright D, Syngelaki A, et al. Competing risks model in screening for preeclampsia by maternal factors and biomarkers at 11–13 weeks gestation. <i>Am J Obstet Gynecol</i> 2016;214:103.e1–12. <span class="src">Yöntem</span></li>
+        <li>Tan MY, Syngelaki A, Poon LC, et al. Screening for pre-eclampsia by maternal factors and biomarkers at 11–13 weeks' gestation. <i>Ultrasound Obstet Gynecol</i> 2018;52:186–95. <span class="src">Saptama oranları, 1/150 önerisi, KHT ve term PE notları</span></li>
+        <li>Rolnik DL, Wright D, Poon LC, et al. Aspirin versus placebo in pregnancies at high risk for preterm preeclampsia (ASPRE). <i>N Engl J Med</i> 2017;377:613–22.</li>
+        <li>Wright D, Poon LC, Rolnik DL, et al. ASPRE trial: influence of compliance on beneficial effect of aspirin in prevention of preterm preeclampsia. <i>Am J Obstet Gynecol</i> 2017;217:685.e1–5.</li>
+        <li>Poon LC, Wright D, Rolnik DL, et al. ASPRE trial: effect of aspirin in prevention of preterm preeclampsia in subgroups of women according to their characteristics and medical and obstetrical history. <i>Am J Obstet Gynecol</i> 2017;217:585.e1–5.</li>
+        <li>Wright D, Wright A, Nicolaides KH. The competing risk approach for prediction of preeclampsia. <i>Am J Obstet Gynecol</i> 2020;223:12–23.e7.</li>
+        <li>The Fetal Medicine Foundation. Preeclampsia: first-trimester risk assessment (arka plan ve hesaplayıcı). <a href="https://fetalmedicine.org/research/assess/preeclampsia/first-trimester" target="_blank" rel="noopener">fetalmedicine.org</a></li>
+      </ol>
+    </div>
+  </details>
+</section>
+</main>
+
+<style>
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--tab);border-top:1px solid var(--line);padding:4px 6px calc(env(safe-area-inset-bottom,0px) + 4px)}
+.tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;border:0;background:none;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer;border-radius:10px}
+.tabbar button[aria-selected="true"]{color:var(--head)}
+.tabbar svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tdot{position:absolute;top:6px;left:calc(50% + 7px);width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px var(--tab)}
+.tdot.low{background:var(--low)}.tdot.mid{background:var(--mid)}.tdot.high{background:var(--high)}
+body.typing .tabbar{display:none}
+@media (min-width:960px){
+  .tabbar,.nextrow{display:none}
+  .app{max-width:1180px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);grid-template-areas:"hasta sonuc" "belirtec sonuc" "bilgi bilgi";gap:8px 44px;padding:0 32px 56px;align-items:start}
+  .pane{display:block}
+  #p-hasta{grid-area:hasta}#p-belirtec{grid-area:belirtec}#p-bilgi{grid-area:bilgi}
+  #p-sonuc{grid-area:sonuc;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding-right:4px}
+}
+</style>
+<nav class="tabbar" id="tabbar" role="tablist" aria-label="Bölümler">
+  <button type="button" role="tab" id="t-hasta" aria-controls="p-hasta" aria-selected="true" data-tab="hasta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/></svg><span>Hasta</span></button>
+  <button type="button" role="tab" id="t-belirtec" aria-controls="p-belirtec" aria-selected="false" tabindex="-1" data-tab="belirtec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3 4 5.6 7 5.6 10a5.6 5.6 0 0 1-11.2 0c0-3 2.6-6 5.6-10z"/></svg><span>Belirteç</span></button>
+  <button type="button" role="tab" id="t-sonuc" aria-controls="p-sonuc" aria-selected="false" tabindex="-1" data-tab="sonuc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19.5h18"/><path d="M3.5 18.5c3.2 0 4.3-11 8.5-11s5.3 11 8.5 11"/></svg><span>Sonuç</span><span class="tdot" id="tdot" hidden></span></button>
+  <button type="button" role="tab" id="t-bilgi" aria-controls="p-bilgi" aria-selected="false" tabindex="-1" data-tab="bilgi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.6"/><circle cx="12" cy="7.9" r=".7" style="fill:currentColor"/></svg><span>Bilgi</span></button>
+</nav>
+
+<script>
+{
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ---------- Published defaults (v2 ile birebir) ---------- */
+const DEF = {
+  c0:54.3637, sd:6.8833, age:-0.206886, height:0.117110, hRef:164,
+  black:-2.6786, southAsian:-1.1290, eastAsian:0, mixed:0,
+  ch:-7.2897, sleAps:-3.0519, ivf:-1.6327, ovul:0,
+  prevPE:-8.1667, prevPEsq:0.0271988,
+  noPEint:-4.3350, noPEinv:-4.15137651, noPEinvSqrt:9.21473572, noPEsq:0.01549673,
+  weight:-0.0694096, wRef:69, famHx:-1.7154, dm:-3.3899,
+  map_a:0.114859, map_b:-0.002115, utapi_a:0.642102, utapi_b:-0.015173,
+  pappa_a:-0.656448, pappa_b:0.015555, plgf_a:-0.861296, plgf_b:0.020221,
+  map_sd:0.0386549, utapi_sd:0.1242215, pappa_sd:0.2368016, plgf_sd:0.1764965,
+  r_map_utapi:-0.0724816, r_utapi_pappa:-0.156970, r_utapi_plgf:-0.1322802,
+  r_map_pappa:-0.0069674, r_map_plgf:-0.0346327, r_pappa_plgf:0.3009237
+};
+const PGROUPS = [
+  { t:'Önsel model: anne faktörleri', s:'Wright AJOG 2015;213:62, Tablo 2 (hafta cinsinden; negatif = sola kayma = risk artışı)', items:[
+    ['c0','Sabit (referans ortalama)'],['sd','Standart sapma σ'],['age','Yaş (≥35, /yıl)'],['height','Boy (/cm)'],['hRef','Boy referansı (cm)'],
+    ['black','Siyahi'],['southAsian','Güney Asyalı'],['eastAsian','Doğu Asyalı (tabloda yok)'],['mixed','Karışık (tabloda yok)'],
+    ['sleAps','SLE / APS'],['ivf','IVF'],['ovul','Ovülasyon indüksiyonu (tabloda yok)'],
+    ['ch','Kronik HT'],['weight','Ağırlık (/kg, yalnız KHT yok)'],['wRef','Ağırlık referansı (kg)'],['famHx','Anne PE öyküsü (yalnız KHT yok)'],['dm','Diyabet (yalnız KHT yok)'],
+    ['prevPE','Önceki PE sabiti'],['prevPEsq','Önceki PE · (GA−24)²'],
+    ['noPEint','PE-yok multipar sabiti'],['noPEinv','PE-yok · I⁻¹'],['noPEinvSqrt','PE-yok · I⁻⁰·⁵'],['noPEsq','PE-yok · (GA−24)²']
+  ]},
+  { t:'Belirteç ortalaması (PE): m(t) = a + b·t', s:'Akolekar FDT 2013;33:8, Tablo 1 + düzeltme (PlGF a = −0,861296)', items:[
+    ['map_a','MAP a'],['map_b','MAP b'],['utapi_a','UtA-PI a'],['utapi_b','UtA-PI b'],
+    ['plgf_a','PlGF a'],['plgf_b','PlGF b'],['pappa_a','PAPP-A a'],['pappa_b','PAPP-A b']
+  ]},
+  { t:'Ortak kovaryans (log₁₀MoM)', s:'Akolekar 2013, Tablo 2; etkilenmemiş gebelik (ortak kovaryans olarak kullanım: uygulama tercihi)', items:[
+    ['map_sd','SD MAP'],['utapi_sd','SD UtA-PI'],['plgf_sd','SD PlGF'],['pappa_sd','SD PAPP-A'],
+    ['r_map_utapi','r MAP–UtA-PI'],['r_map_plgf','r MAP–PlGF'],['r_map_pappa','r MAP–PAPP-A'],
+    ['r_utapi_plgf','r UtA-PI–PlGF'],['r_utapi_pappa','r UtA-PI–PAPP-A'],['r_pappa_plgf','r PAPP-A–PlGF']
+  ]}
+];
+/* Tan UOG 2018 Tablo 2: YPO %10'da saptama (%) [<32, <37, >=37] */
+const PERF = {
+  '':[52.6,44.8,33.5], 'map':[61.2,50.5,38.2], 'utapi':[69.8,58.4,35.2], 'pappa':[55.2,48.5,35.2], 'plgf':[72.4,60.6,34.5],
+  'map+utapi':[82.8,68.4,41.4], 'map+pappa':[65.5,55.8,39.1], 'map+plgf':[79.3,66.1,39.3], 'utapi+pappa':[69.8,59.2,36.3],
+  'utapi+plgf':[81.0,66.9,36.9], 'pappa+plgf':[74.1,63.5,35.7], 'map+utapi+pappa':[82.8,68.2,40.6],
+  'map+pappa+plgf':[81.0,67.3,39.3], 'map+utapi+plgf':[89.7,74.8,41.0], 'utapi+pappa+plgf':[81.0,68.2,36.9],
+  'map+utapi+pappa+plgf':[89.7,74.8,41.3]
+};
+const MK = ['map','utapi','plgf','pappa'];
+const PERF_ORDER = ['map','utapi','pappa','plgf'];
+const MK_INFO = {
+  map:{ n:'MAP', s:'ortalama arteriyel basınç', h:'Yüksek değer riski artırır.' },
+  utapi:{ n:'UtA-PI', s:'uterin arter pulsatilite indeksi', h:'Yüksek değer riski artırır.' },
+  plgf:{ n:'PlGF', s:'plasental büyüme faktörü', h:'Düşük değer riski artırır.' },
+  pappa:{ n:'PAPP-A', s:'isteğe bağlı', h:'Düşük değer riski artırır; PlGF varken ek katkısı yok (Tan 2018).' }
+};
+const LIM = { age:[14,55,'yıl'], weight:[35,200,'kg'], height:[130,210,'cm'], gaPrev:[24,42,'hf'], interval:[0.25,30,'yıl'] };
+const MOM_LIM = [0.05, 10];
+
+/* ---------- State ---------- */
+const PKEY = 'pe-fmf-v2-params';
+const C = Object.assign({}, DEF);
+try {
+  const saved = localStorage.getItem(PKEY);
+  if (saved) { const o = JSON.parse(saved); for (const k in o) if (Object.prototype.hasOwnProperty.call(DEF, k) && isFinite(o[k])) C[k] = +o[k]; }
+} catch (e) {}
+function saveC(){
+  try { const d = {}; let n = 0; for (const k in C) if (C[k] !== DEF[k]) { d[k] = C[k]; n++; }
+    if (n) localStorage.setItem(PKEY, JSON.stringify(d)); else localStorage.removeItem(PKEY); } catch (e) {}
+}
+function customParams(){ for (const k in C) if (C[k] !== DEF[k]) return true; return false; }
+
+const EXAMPLE = () => ({ age:30, weight:69, height:164, race:'white', conception:'spontaneous', history:'nulliparous', interval:2, gaPrev:40,
+  ch:false, dm:false, sleAps:false, famHx:false, use:{ map:true, utapi:true, plgf:true, pappa:false }, mom:{ map:1, utapi:1, plgf:1, pappa:null } });
+const BLANK = () => ({ age:null, weight:null, height:null, race:'white', conception:'spontaneous', history:'nulliparous', interval:null, gaPrev:null,
+  ch:false, dm:false, sleAps:false, famHx:false, use:{ map:false, utapi:false, plgf:false, pappa:false }, mom:{ map:null, utapi:null, plgf:null, pappa:null } });
+const S = Object.assign(EXAMPLE(), { thr:150, shade:37, example:true });
+
+/* ---------- Helpers ---------- */
+function parseNum(str){
+  if (str == null) return NaN;
+  const s = String(str).trim().replace(/\s/g, '').replace(/[−–]/g, '-').replace(',', '.');
+  if (s === '' || s === '-' || s === '.') return NaN;
+  return Number(s);
+}
+function fmtDec(v, d){ return v.toFixed(d).replace('.', ','); }
+function fmtVal(v){ return v == null ? '' : String(+(+v).toFixed(2)).replace('.', ','); }
+function group3(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+function oneIn(r){
+  if (!(r > 0)) return '—';
+  const n = 1 / r;
+  if (n < 10) return '1/' + fmtDec(n, 1);
+  if (n > 100000) return '1/>100 000';
+  return '1/' + group3(Math.round(n));
+}
+function pct(r){
+  if (!(r >= 0)) return '—';
+  const p = r * 100, d = p < 0.01 ? 4 : p < 0.1 ? 3 : p < 10 ? 2 : 1;
+  return '%' + fmtDec(p, d);
+}
+function clamp(v, lo, hi){ return Math.min(hi, Math.max(lo, v)); }
+const bandOf = r => r >= 1/100 ? 'high' : r >= 1/150 ? 'mid' : 'low';
+
+/* ---------- Engine ---------- */
+function parityTerm(){
+  if (S.history === 'prevPE') return C.prevPE + C.prevPEsq * Math.pow(S.gaPrev - 24, 2);
+  if (S.history === 'parousNoPE') {
+    var I = S.interval;
+    return C.noPEint + C.noPEinv / I + C.noPEinvSqrt / Math.sqrt(I) + C.noPEsq * Math.pow(S.gaPrev - 24, 2);
+  }
+  return 0;
+}
+function priorMean(){
+  var race = { white:0, black:C.black, southAsian:C.southAsian, eastAsian:C.eastAsian, mixed:C.mixed }[S.race] || 0;
+  var conc = { spontaneous:0, ovulation:C.ovul, ivf:C.ivf }[S.conception] || 0;
+  var common = C.c0 + (S.age >= 35 ? C.age * (S.age - 35) : 0) + C.height * (S.height - C.hRef)
+    + race + (S.sleAps ? C.sleAps : 0) + conc + parityTerm();
+  var noCH = common + C.weight * (S.weight - C.wRef) + (S.famHx ? C.famHx : 0) + (S.dm ? C.dm : 0);
+  if (!S.ch) return noCH;
+  return Math.min(common + C.ch, noCH);
+}
+function meanLog(key, t){
+  var a = C[key + '_a'], b = C[key + '_b'], v = a + b * t;
+  return a > 0 ? Math.max(0, v) : Math.min(0, v);
+}
+function corr(i, j){
+  if (i === j) return 1;
+  var v = C['r_' + i + '_' + j];
+  return (v !== undefined) ? v : C['r_' + j + '_' + i];
+}
+function cholesky(A){
+  var n = A.length, L = [], i, j, q;
+  for (i = 0; i < n; i++) { L.push(new Array(n).fill(0)); }
+  for (i = 0; i < n; i++) {
+    for (j = 0; j <= i; j++) {
+      var s = A[i][j];
+      for (q = 0; q < j; q++) s -= L[i][q] * L[j][q];
+      if (i === j) { if (!(s > 0)) return null; L[i][i] = Math.sqrt(s); }
+      else L[i][j] = s / L[j][j];
+    }
+  }
+  return L;
+}
+function compute(){
+  var mu = priorMean(), s = C.sd;
+  var keys = MK.filter(function(m){ return S.use[m]; });
+  var L = null, covErr = false;
+  if (keys.length) {
+    var Sig = keys.map(function(i){ return keys.map(function(j){ return corr(i,j) * C[i + '_sd'] * C[j + '_sd']; }); });
+    L = cholesky(Sig);
+    if (!L) covErr = true;
+  }
+  var use = (!covErr && L) ? keys : [];
+  var obs = use.map(function(m){ return Math.log(S.mom[m]) / Math.LN10; });
+  var h = 0.05;
+  var lo = Math.floor(Math.min(10, mu - 10 * s)), hi = Math.ceil(Math.max(100, mu + 10 * s));
+  var n = Math.round((hi - lo) / h);
+  var T = new Float64Array(n), LP = new Float64Array(n), LQ = new Float64Array(n);
+  var mP = -Infinity, mQ = -Infinity, kk, i, qq;
+  var d = new Array(use.length), y = new Array(use.length);
+  for (kk = 0; kk < n; kk++) {
+    var t = lo + (kk + 0.5) * h; T[kk] = t;
+    var z = (t - mu) / s, lp = -0.5 * z * z, Q = 0;
+    if (use.length) {
+      for (i = 0; i < use.length; i++) d[i] = obs[i] - meanLog(use[i], t);
+      for (i = 0; i < use.length; i++) { var acc = d[i]; for (qq = 0; qq < i; qq++) acc -= L[i][qq] * y[qq]; y[i] = acc / L[i][i]; Q += y[i] * y[i]; }
+    }
+    LP[kk] = lp; LQ[kk] = lp - 0.5 * Q;
+    if (lp > mP) mP = lp; if (LQ[kk] > mQ) mQ = LQ[kk];
+  }
+  var WP = new Float64Array(n), WQ = new Float64Array(n), sP = 0, sQ = 0;
+  for (kk = 0; kk < n; kk++) { WP[kk] = Math.exp(LP[kk] - mP); sP += WP[kk]; WQ[kk] = Math.exp(LQ[kk] - mQ); sQ += WQ[kk]; }
+  function cum(W, sum, a, b){ var x = 0; for (var j = 0; j < n; j++) { if (T[j] >= a && T[j] < b) x += W[j]; } return x / sum; }
+  return {
+    mu:mu, s:s, keys:keys, covErr:covErr, T:T, WP:WP, WQ:WQ, sP:sP, sQ:sQ, h:h,
+    prior:{ r32:cum(WP,sP,-1e9,32), r37:cum(WP,sP,-1e9,37), term:cum(WP,sP,37,42) },
+    post:{ r32:cum(WQ,sQ,-1e9,32), r34:cum(WQ,sQ,-1e9,34), r37:cum(WQ,sQ,-1e9,37), term:cum(WQ,sQ,37,42) }
+  };
+}
+
+/* ---------- Inputs ---------- */
+function missing(){
+  const m = [];
+  if (S.age == null) m.push('yaş');
+  if (S.weight == null) m.push('ağırlık');
+  if (S.height == null) m.push('boy');
+  if (S.history !== 'nulliparous' && S.gaPrev == null) m.push('son doğum haftası');
+  if (S.history === 'parousNoPE' && S.interval == null) m.push('gebelikler arası süre');
+  return m;
+}
+function touched(){ if (S.example) { S.example = false; $('exTag').hidden = true; } }
+function setErr(id, msg){ const e = $(id + 'Err'); if (e) e.textContent = msg || ''; }
+function readNum(id, final){
+  const el = $(id), raw = el.value.trim(), L = LIM[id];
+  if (raw === '') { S[id] = null; el.removeAttribute('aria-invalid'); setErr(id, ''); return; }
+  const v = parseNum(raw);
+  if (isFinite(v) && v >= L[0] && v <= L[1]) { S[id] = v; el.removeAttribute('aria-invalid'); setErr(id, ''); }
+  else { S[id] = null; if (final) { el.setAttribute('aria-invalid', 'true'); setErr(id, fmtVal(L[0]) + '–' + fmtVal(L[1]) + ' ' + L[2] + ' arası girin'); } }
+}
+['age','weight','height','gaPrev','interval'].forEach(id => {
+  const el = $(id);
+  el.addEventListener('input', () => { touched(); readNum(id, false); render(); });
+  el.addEventListener('blur', () => { readNum(id, true); if (S[id] != null) el.value = fmtVal(S[id]); render(); });
+});
+function syncSeg(seg){
+  const f = seg.dataset.field;
+  seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v) === String(S[f]) ? 'true' : 'false'));
+}
+document.querySelectorAll('.seg[data-field]').forEach(seg => {
+  const f = seg.dataset.field;
+  seg.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b || !seg.contains(b)) return;
+    S[f] = (f === 'thr' || f === 'shade') ? Number(b.dataset.v) : b.dataset.v;
+    if (f !== 'thr' && f !== 'shade') touched();
+    syncSeg(seg);
+    if (f === 'history') syncParity();
+    render();
+  });
+});
+function syncParity(){
+  $('parBox').hidden = S.history === 'nulliparous';
+  $('intervalFld').hidden = S.history !== 'parousNoPE';
+  $('parHint').innerHTML = S.history === 'parousNoPE'
+    ? `Aralık: son doğum ile bu gebeliğin tahmini konsepsiyonu arası (yıl). Koruyucu etki ~1 yılda en yüksek, 15 yıldan sonra da sürer; 0,5 yılın altında eğri hızla değişir <span class="src">(Wright 2015, Şekil 4)</span>. Alt sınır 0,25 yıl.`
+    : `Önceki PE'de risk, son doğum haftası erkene kaydıkça artar <span class="src">(Wright 2015, Şekil 5)</span>.`;
+}
+document.querySelectorAll('.chip[data-flag]').forEach(ch => {
+  const f = ch.dataset.flag;
+  ch.addEventListener('click', () => { touched(); S[f] = !S[f]; ch.setAttribute('aria-checked', String(S[f])); render(); });
+});
+
+/* markers */
+function buildMarkers(){
+  $('markers').innerHTML = MK.map(m => { const i = MK_INFO[m]; return `
+  <div class="mk" data-mk="${m}">
+    <div class="mk-h"><div><span class="mk-n">${i.n}</span> <span class="mk-s">${i.s}</span></div>
+      <button type="button" class="sw" role="switch" aria-checked="false" aria-label="${i.n} hesaba katılsın"><span class="swt">kapalı</span><span class="knob"></span></button></div>
+    <div class="mk-b"><input type="range" min="-0.7" max="0.5" step="0.005" value="0" aria-label="${i.n} MoM kaydırıcısı">
+      <input class="in nu" type="text" inputmode="decimal" autocomplete="off" placeholder="MoM" aria-label="${i.n} MoM"></div>
+    <p class="hint">${i.h}</p><div class="err" aria-live="polite"></div>
+  </div>`; }).join('');
+  document.querySelectorAll('.mk').forEach(el => {
+    const m = el.dataset.mk, sw = el.querySelector('.sw'), rg = el.querySelector('input[type=range]'), tx = el.querySelector('input.in'), er = el.querySelector('.err');
+    sw.addEventListener('click', () => {
+      touched();
+      if (S.use[m]) S.use[m] = false;
+      else if (S.mom[m] != null) S.use[m] = true;
+      else { er.textContent = 'Önce MoM değerini girin'; tx.focus(); }
+      syncMarker(m, true); render();
+    });
+    rg.addEventListener('input', () => {
+      touched();
+      S.mom[m] = Math.round(Math.pow(10, Number(rg.value)) * 100) / 100; S.use[m] = true;
+      tx.value = fmtDec(S.mom[m], 2); tx.removeAttribute('aria-invalid'); er.textContent = '';
+      syncMarker(m, true); render();
+    });
+    tx.addEventListener('input', () => {
+      touched();
+      const raw = tx.value.trim();
+      if (raw === '') { S.mom[m] = null; S.use[m] = false; er.textContent = ''; tx.removeAttribute('aria-invalid'); }
+      else {
+        const v = parseNum(raw);
+        if (isFinite(v) && v >= MOM_LIM[0] && v <= MOM_LIM[1]) { S.mom[m] = v; S.use[m] = true; er.textContent = ''; tx.removeAttribute('aria-invalid'); }
+        else { S.mom[m] = null; S.use[m] = false; }
+      }
+      syncMarker(m, true); render();
+    });
+    tx.addEventListener('blur', () => {
+      if (tx.value.trim() !== '' && S.mom[m] == null) { tx.setAttribute('aria-invalid', 'true'); er.textContent = '0,05–10 MoM arası girin'; }
+      else if (S.mom[m] != null) tx.value = fmtDec(S.mom[m], 2);
+    });
+  });
+}
+function syncMarker(m, keepText){
+  const el = document.querySelector(`.mk[data-mk="${m}"]`); if (!el) return;
+  const sw = el.querySelector('.sw'), rg = el.querySelector('input[type=range]'), tx = el.querySelector('input.in');
+  sw.setAttribute('aria-checked', String(S.use[m]));
+  sw.querySelector('.swt').textContent = S.use[m] ? 'hesaba katılıyor' : 'kapalı';
+  el.classList.toggle('off', !S.use[m]);
+  if (S.mom[m] != null) { rg.value = String(clamp(Math.log(S.mom[m]) / Math.LN10, -0.7, 0.5)); if (!keepText) tx.value = fmtDec(S.mom[m], 2); }
+  else { rg.value = '0'; if (!keepText) tx.value = ''; }
+}
+
+/* params */
+function buildParams(){
+  $('params').innerHTML = PGROUPS.map(g => `<div class="pgroup"><h3>${g.t}</h3><p class="src">${g.s}</p><div class="pgrid">` +
+    g.items.map(it => `<label for="p_${it[0]}">${it[1]}</label><input class="in nu" id="p_${it[0]}" data-p="${it[0]}" type="text" autocomplete="off" spellcheck="false" value="${String(C[it[0]]).replace('.', ',')}">`).join('') +
+    `</div></div>`).join('');
+  document.querySelectorAll('input[data-p]').forEach(el => {
+    const k = el.dataset.p;
+    el.addEventListener('input', () => {
+      const v = parseNum(el.value); if (!isFinite(v)) return;
+      if ((k === 'sd' || /_sd$/.test(k)) && !(v > 0)) return;
+      if (k === 'sd' && v < 0.5) return;
+      C[k] = v; saveC(); markChanged(); render();
+    });
+    el.addEventListener('blur', () => { el.value = String(C[k]).replace('.', ','); });
+  });
+  markChanged();
+}
+function markChanged(){
+  let any = false;
+  document.querySelectorAll('input[data-p]').forEach(el => { const ch = C[el.dataset.p] !== DEF[el.dataset.p]; el.classList.toggle('changed', ch); if (ch) any = true; });
+  $('customBadge').hidden = !any;
+}
+$('resetBtn').addEventListener('click', () => {
+  for (const k in DEF) C[k] = DEF[k];
+  saveC();
+  document.querySelectorAll('input[data-p]').forEach(el => { el.value = String(C[el.dataset.p]).replace('.', ','); });
+  markChanged(); render();
+});
+
+/* ---------- Drawing ---------- */
+let last = null;
+function curvePts(o, step){
+  const pts = []; let ymax = 0;
+  for (let j = 0; j < o.T.length; j += step) {
+    const t = o.T[j]; if (t < 21.7 || t > 60.3) continue;
+    const dp = o.WP[j] / (o.sP * o.h), dq = o.WQ[j] / (o.sQ * o.h);
+    pts.push([t, dp, dq]); if (dp > ymax) ymax = dp; if (dq > ymax) ymax = dq;
+  }
+  return { pts, ymax: ymax > 0 ? ymax : 1 };
+}
+function areaPath(pts, X, Y, cut){
+  const ins = pts.filter(p => p[0] <= cut && p[0] >= 22); if (!ins.length) return '';
+  let d = 'M' + X(ins[0][0]).toFixed(1) + ',' + Y(0).toFixed(1);
+  ins.forEach(p => { d += 'L' + X(p[0]).toFixed(1) + ',' + Y(p[2]).toFixed(1); });
+  return d + 'L' + X(cut).toFixed(1) + ',' + Y(ins[ins.length - 1][2]).toFixed(1) + 'L' + X(cut).toFixed(1) + ',' + Y(0).toFixed(1) + 'Z';
+}
+function drawChart(){
+  const fig = $('fig'), svg = $('chart'), W = fig.clientWidth, H = fig.clientHeight;
+  if (!W || !H) return;
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  $('lgArea').textContent = 'Taralı alan: <' + S.shade + ' hf riski';
+  if (!last) { svg.innerHTML = '<text class="ch-empty" x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle">Eksik veri</text>'; return; }
+  const ml = 10, mr = 10, mt = 20, mb = 28, x0 = 22, x1 = 60;
+  const X = t => ml + (clamp(t, x0, x1) - x0) / (x1 - x0) * (W - ml - mr);
+  const c = curvePts(last, 4), Y = v => H - mb - (v / (c.ymax * 1.1)) * (H - mt - mb);
+  const path = i => c.pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[i]).toFixed(1)).join('');
+  const area = areaPath(c.pts, X, Y, S.shade);
+  const ticks = W < 520 ? [24,28,32,37,42,48,54,60] : [24,28,32,34,37,40,44,48,52,56,60];
+  let g = '';
+  ticks.forEach(tk => { g += '<line class="ch-grid" x1="' + X(tk) + '" x2="' + X(tk) + '" y1="' + mt + '" y2="' + (H - mb) + '"/><text class="ch-tick" x="' + X(tk) + '" y="' + (H - mb + 18) + '" text-anchor="middle">' + tk + '</text>'; });
+  svg.innerHTML = g +
+    '<line class="ch-axis" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + (H - mb) + '" y2="' + (H - mb) + '"/>' +
+    (area ? '<path class="ch-area ' + bandOf(last.post.r37) + '" d="' + area + '"/>' : '') +
+    '<line class="ch-ref" x1="' + X(32) + '" x2="' + X(32) + '" y1="' + mt + '" y2="' + (H - mb) + '"/>' +
+    '<line class="ch-ref" x1="' + X(34) + '" x2="' + X(34) + '" y1="' + mt + '" y2="' + (H - mb) + '"/>' +
+    '<line class="ch-r37" x1="' + X(37) + '" x2="' + X(37) + '" y1="' + (mt - 8) + '" y2="' + (H - mb) + '"/>' +
+    '<text class="ch-rl" x="' + (X(37) + 5) + '" y="' + (mt + 2) + '">37 hf</text>' +
+    '<path class="ch-prior" d="' + path(1) + '"/><path class="ch-post" d="' + path(2) + '"/>';
+}
+function drawSpark(){
+  const svg = $('spark');
+  if (!last) { svg.innerHTML = ''; return; }
+  const W = 84, H = 36, x0 = 22, x1 = 60;
+  const X = t => 2 + (clamp(t, x0, x1) - x0) / (x1 - x0) * (W - 4);
+  const c = curvePts(last, 10), Y = v => H - 3 - (v / (c.ymax * 1.08)) * (H - 6);
+  const path = i => c.pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[i]).toFixed(1)).join('');
+  const area = areaPath(c.pts, X, Y, 37);
+  svg.innerHTML = (area ? '<path class="sp-area ' + bandOf(last.post.r37) + '" d="' + area + '"/>' : '') +
+    '<line class="sp-37" x1="' + X(37) + '" x2="' + X(37) + '" y1="3" y2="' + (H - 3) + '"/>' +
+    '<path class="sp-prior" d="' + path(1) + '"/><path class="sp-post" d="' + path(2) + '"/>';
+}
+
+/* ---------- Render ---------- */
+function renderAspirin(pos){
+  const c = $('aspCard');
+  c.classList.toggle('pos', !!pos);
+  if (pos == null) { c.innerHTML = '<p class="asp-k">Profilaksi değerlendirmesi</p><p>Risk hesaplanınca öneri burada görünür.</p>'; return; }
+  let h = '<p class="asp-k">Profilaksi değerlendirmesi · eşik 1/' + S.thr + '</p>';
+  if (pos) {
+    h += `<h3>Düşük doz aspirin önerilir</h3>
+      <p><b>Aspirin 150 mg/gün</b>, gece; <b>11–14. haftada</b> başlanıp <b>36. haftaya</b> kadar <span class="src">(FMF; ASPRE, Rolnik NEJM 2017, RKÇ)</span>.</p>
+      <p>ASPRE'de preterm PE (&lt;37 hf) %62, erken PE (&lt;32 hf) yaklaşık %90 azaldı; term PE'de belirgin azalma gözlenmedi <span class="src">(Rolnik NEJM 2017; Tan UOG 2018)</span>.</p>
+      <p>Kompliyans %90'ın üzerinde olduğunda preterm PE'deki azalma yaklaşık %75 <span class="src">(Wright AJOG 2017;217:685)</span>.</p>`;
+  } else {
+    h += `<h3>Bu modele göre aspirin endikasyonu yok</h3><p>Preterm PE riski seçili eşiğin (1/${S.thr}) altında. Diğer klinik endikasyonlar ayrıca değerlendirilir.</p>`;
+  }
+  if (S.ch) h += `<div class="note ch"><b>Kronik hipertansiyon:</b> ASPRE alt grup analizinde KHT'de aspirinin preterm PE'yi azalttığına dair kanıt bulunamadı; FMF'e göre bu grupta taramanın değeri izlem yoğunluğunu belirlemektir. NICE ve ACOG ise KHT'yi yüksek risk faktörü sayar; klinik karar <span class="src">(Poon AJOG 2017;217:585; Tan UOG 2018)</span>.</div>`;
+  h += `<div class="note"><b>Term PE:</b> 11–13. hafta taraması term PE'yi zayıf öngörür ve aspirin term PE'yi azaltmaz; term PE için 35⁺⁰–36⁺⁶. hafta taraması önerilir <span class="src">(Tan UOG 2018)</span>.</div>`;
+  c.innerHTML = h;
+}
+function render(){
+  const ks = PERF_ORDER.filter(m => S.use[m]), pf = PERF[ks.join('+')];
+  $('pfName').textContent = 'Seçili: ' + (ks.length ? ks.map(m => MK_INFO[m].n).join(' + ') : 'yalnız anne faktörleri');
+  $('pf1').textContent = pf ? '%' + fmtDec(pf[0], 1) : '—';
+  $('pf2').textContent = pf ? '%' + fmtDec(pf[1], 1) : '—';
+  $('pf3').textContent = pf ? '%' + fmtDec(pf[2], 1) : '—';
+
+  const miss = missing();
+  if (miss.length) {
+    last = null;
+    $('res').className = 'res';
+    $('rBig').textContent = '—'; $('rPct').textContent = ''; $('rStatus').textContent = 'Eksik veri';
+    $('rCmp').textContent = 'Gerekli: ' + miss.join(', ') + '.';
+    $('rIncl').textContent = '';
+    ['150','100'].forEach(t => { $('d' + t).className = 'dot'; $('t' + t).textContent = '—'; });
+    ['r32','rTerm'].forEach(id => { $(id).textContent = '—'; $(id + 'p').textContent = ''; });
+    $('sVal').textContent = '—'; $('sStat').className = 'stat na'; $('sStat').textContent = 'Eksik veri';
+    $('tdot').hidden = true; $('covWarn').hidden = true; $('copyBtn').disabled = true;
+    renderAspirin(null); drawChart(); drawSpark();
+    return;
+  }
+  const o = compute(); last = o;
+  const r = o.post.r37, band = bandOf(r), pos = r >= 1 / S.thr;
+  $('res').className = 'res ' + band;
+  $('rBig').textContent = oneIn(r);
+  $('rPct').textContent = pct(r);
+  $('rStatus').textContent = (pos ? 'Tarama pozitif' : 'Tarama negatif') + ' · 1/' + S.thr;
+  $('rCmp').innerHTML = 'Yalnız anne özellikleri: <b class="num">' + oneIn(o.prior.r37) + '</b> → belirteçlerle: <b class="num">' + oneIn(r) + '</b>';
+  const inc = MK.filter(m => S.use[m]).map(m => MK_INFO[m].n + ' ' + fmtDec(S.mom[m], 2));
+  $('rIncl').textContent = o.covErr ? 'Belirteçler parametre hatası nedeniyle hesaba katılamadı.' :
+    (inc.length ? 'Hesaba katılan: ' + inc.join(' · ') + ' MoM' : 'Belirteç girilmedi; yalnız anne özellikleri.');
+  [[150, 'd150', 't150'], [100, 'd100', 't100']].forEach(a => { const p = r >= 1 / a[0]; $(a[1]).className = 'dot ' + (p ? 'pos' : 'neg'); $(a[2]).textContent = p ? 'pozitif' : 'negatif'; });
+  $('r32').textContent = oneIn(o.post.r32); $('r32p').textContent = pct(o.post.r32);
+  $('rTerm').textContent = oneIn(o.post.term); $('rTermp').textContent = pct(o.post.term);
+  $('sVal').textContent = oneIn(r);
+  $('sStat').className = 'stat ' + (pos ? 'pos' : 'neg');
+  $('sStat').textContent = (pos ? 'Pozitif' : 'Negatif') + ' · 1/' + S.thr;
+  $('tdot').hidden = false; $('tdot').className = 'tdot ' + band;
+  $('covWarn').hidden = !o.covErr; $('copyBtn').disabled = false;
+  renderAspirin(pos); drawChart(); drawSpark();
+}
+
+/* ---------- Summary ---------- */
+function summary(){
+  if (!last) return '';
+  const o = last, r = o.post.r37, pos = r >= 1 / S.thr;
+  const race = { white:'Beyaz', black:'Siyahi', southAsian:'Güney Asyalı', eastAsian:'Doğu Asyalı', mixed:'Karışık' }[S.race];
+  const conc = { spontaneous:'spontan gebelik', ovulation:'ovülasyon indüksiyonu', ivf:'IVF' }[S.conception];
+  let hist = 'nullipar';
+  if (S.history === 'prevPE') hist = 'önceki gebelikte PE (son doğum ' + fmtVal(S.gaPrev) + ' hf)';
+  if (S.history === 'parousNoPE') hist = 'multipar, önceki PE yok (son doğum ' + fmtVal(S.gaPrev) + ' hf, aralık ' + fmtVal(S.interval) + ' yıl)';
+  const fl = [S.ch && 'kronik HT', S.dm && 'diyabet', S.sleAps && 'SLE/APS', S.famHx && 'annede PE öyküsü'].filter(Boolean);
+  const mk = o.covErr ? [] : MK.filter(m => S.use[m]).map(m => MK_INFO[m].n + ' ' + fmtDec(S.mom[m], 2));
+  return [
+    'Preeklampsi risk değerlendirmesi (FMF yarışan riskler modeli; eğitim amaçlı uygulama, resmî FMF hesaplayıcısı değildir)',
+    'Preterm PE (<37 hf): ' + oneIn(r) + ' (' + pct(r) + '); 1/' + S.thr + ' eşiğine göre ' + (pos ? 'POZİTİF' : 'negatif'),
+    'Yalnız anne özellikleri: ' + oneIn(o.prior.r37),
+    'Erken PE (<32 hf): ' + oneIn(o.post.r32) + ' · Term PE (37–42 hf): ' + oneIn(o.post.term),
+    'Anne: ' + fmtVal(S.age) + ' yaş, ' + fmtVal(S.weight) + ' kg, ' + fmtVal(S.height) + ' cm; ' + race + '; ' + conc + '; ' + hist + (fl.length ? '; ' + fl.join(', ') : ''),
+    'Belirteçler (MoM): ' + (mk.length ? mk.join(' · ') : 'hesaba katılmadı'),
+    'Model: Wright 2015 (anne faktörleri) + Akolekar 2013 (belirteçler)' + (customParams() ? '. DİKKAT: özel parametreler kullanıldı' : '')
+  ].join('\n');
+}
+$('copyBtn').addEventListener('click', () => {
+  const t = summary(); if (!t) return;
+  const msg = $('copyMsg');
+  const ok = () => { $('copyBox').hidden = true; msg.textContent = 'Kopyalandı'; setTimeout(() => { msg.textContent = ''; }, 2500); };
+  const fail = () => { const ta = $('copyTa'); $('copyBox').hidden = false; ta.value = t; msg.textContent = 'Otomatik kopyalanamadı; metni seçip kopyalayın.'; try { ta.focus(); ta.select(); } catch (e) {} };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, fail); else fail(); } catch (e) { fail(); }
+});
+
+/* ---------- Tabs ---------- */
+const TABS = ['hasta','belirtec','sonuc','bilgi'];
+const narrow = window.matchMedia('(max-width: 959px)');
+function showTab(t, focus){
+  TABS.forEach(k => { $('p-' + k).classList.toggle('on', k === t); const b = $('t-' + k); b.setAttribute('aria-selected', String(k === t)); b.tabIndex = k === t ? 0 : -1; });
+  if (narrow.matches) window.scrollTo(0, 0);
+  else { const p = $('p-' + t); if (p && p.scrollIntoView) p.scrollIntoView({ block:'start' }); }
+  if (focus) $('t-' + t).focus();
+  if (t === 'sonuc') requestAnimationFrame(drawChart);
+}
+document.querySelectorAll('.tabbar [role=tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+$('tabbar').addEventListener('keydown', e => {
+  const i = TABS.indexOf(document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.tab : '');
+  if (i < 0) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); showTab(TABS[(i + 1) % 4], true); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); showTab(TABS[(i + 3) % 4], true); }
+});
+$('stripBtn').addEventListener('click', () => showTab('sonuc'));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.go)));
+document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input.in')) document.body.classList.add('typing'); });
+document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('input.in')) document.body.classList.remove('typing'); });
+
+/* ---------- New patient ---------- */
+function syncAll(){
+  ['age','weight','height','gaPrev','interval'].forEach(id => { const el = $(id); el.value = S[id] == null ? '' : fmtVal(S[id]); el.removeAttribute('aria-invalid'); setErr(id, ''); });
+  document.querySelectorAll('.seg[data-field]').forEach(syncSeg);
+  document.querySelectorAll('.chip[data-flag]').forEach(ch => ch.setAttribute('aria-checked', String(!!S[ch.dataset.flag])));
+  MK.forEach(m => { const el = document.querySelector(`.mk[data-mk="${m}"]`); el.querySelector('.err').textContent = ''; el.querySelector('input.in').removeAttribute('aria-invalid'); syncMarker(m, false); });
+  $('exTag').hidden = !S.example;
+  syncParity(); render();
+}
+$('newPt').addEventListener('click', () => {
+  Object.assign(S, BLANK()); S.example = false;
+  $('copyBox').hidden = true; $('copyMsg').textContent = '';
+  syncAll(); showTab('hasta');
+  try { $('age').focus(); } catch (e) {}
+});
+
+/* ---------- Init ---------- */
+buildMarkers(); buildParams(); syncAll();
+if ('ResizeObserver' in window) { const figObserver = new ResizeObserver(() => drawChart()); figObserver.observe($('fig')); }
+else window.addEventListener('resize', () => drawChart());
+try {
+  if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) $('install').hidden = true;
+  const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if ('serviceWorker' in navigator && secure) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+} catch (e) {}
+window.__PE = { S, C, DEF, compute, render, summary, showTab, missing };
+}
+</script>
+</body>
+</html>

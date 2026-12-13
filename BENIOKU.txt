@@ -1,0 +1,38 @@
+Preeklampsi Risk Hesaplayıcısı (FMF), v3: kurulabilir web uygulaması (PWA)
+=========================================================================
+
+Bu klasör, telefona ana ekran simgesiyle kurulan ve ilk açılıştan sonra
+internetsiz çalışan bir web uygulamasıdır. Uygulama mağazası gerekmez;
+iPhone ve Android'de aynı dosyalar çalışır.
+
+1) BARINDIRMA (bir kez)
+   Klasörün içeriğini HTTPS ile yayın yapan herhangi bir statik sunucuya
+   yükleyin. Kök dizinde veya bir alt klasörde çalışır. Örnekler:
+   - GitHub Pages: yeni depo → dosyaları yükle → Settings → Pages →
+     "Deploy from a branch", main / (root). Adres:
+     https://KULLANICIADI.github.io/DEPOADI/
+   - Hastane web sunucusu (BT birimi): klasörü olduğu gibi kopyalamak yeterli.
+   Not: Kurulum ve çevrimdışı çalışma için adres HTTPS olmalıdır.
+
+2) TELEFONA KURULUM
+   - iPhone: Safari'de adresi açın → Paylaş → "Ana Ekrana Ekle".
+   - Android: Chrome'da adresi açın → ⋮ menüsü → "Uygulamayı yükle"
+     veya "Ana ekrana ekle".
+   İlk açılıştan sonra uygulama internet olmadan da çalışır.
+
+3) GÜNCELLEME
+   index.html'i değiştirip yükleyin ve sw.js içindeki CACHE adını
+   değiştirin (ör. tarih ekleyin). Telefon bir sonraki internetli açılışta
+   yeni sürümü alır.
+
+4) VERİ
+   Hasta girdileri cihazda saklanmaz. Yalnızca "Model parametreleri"
+   bölümünde değiştirilen katsayılar o cihazın tarayıcısında kalır.
+
+5) UYARI
+   Eğitim ve akademik kullanım içindir; resmî FMF hesaplayıcısının yerine
+   geçmez: https://fetalmedicine.org/research/assess/preeclampsia/first-trimester
+   Kaynaklar ve model ayrıntıları uygulamanın "Bilgi" sekmesindedir.
+
+index.html dosyası bilgisayarda doğrudan da açılabilir; ancak kurulum ve
+çevrimdışı özellikleri yalnızca HTTPS adresten açıldığında çalışır.
