@@ -1,5 +1,9 @@
-Preeklampsi Risk Hesaplayıcısı (FMF), v3: kurulabilir web uygulaması (PWA)
+Preeklampsi Risk Hesaplayıcısı (FMF), v4: kurulabilir web uygulaması (PWA)
 =========================================================================
+
+v4'te yeni: kan basıncı (sistolik/diyastolik), UtA-PI ve PlGF ham değerleri
+girilir; MoM uygulamada otomatik hesaplanır (Wright 2015, Tayyar 2015,
+Tsiakkas 2015 medyan denklemleri). PAPP-A şimdilik MoM olarak girilir.
 
 Bu klasör, telefona ana ekran simgesiyle kurulan ve ilk açılıştan sonra
 internetsiz çalışan bir web uygulamasıdır. Uygulama mağazası gerekmez;
@@ -21,9 +25,11 @@ iPhone ve Android'de aynı dosyalar çalışır.
    İlk açılıştan sonra uygulama internet olmadan da çalışır.
 
 3) GÜNCELLEME
-   index.html'i değiştirip yükleyin ve sw.js içindeki CACHE adını
-   değiştirin (ör. tarih ekleyin). Telefon bir sonraki internetli açılışta
-   yeni sürümü alır.
+   v3 kuruluysa bu klasördeki tüm dosyaları aynı adrese yükleyip eskilerin
+   üzerine yazmanız yeterli; sw.js'deki CACHE adı v4 için zaten değişti.
+   Telefon bir sonraki internetli açılışta yeni sürümü alır (gerekirse
+   uygulamayı bir kez kapatıp açın). İleride index.html'i değiştirirseniz
+   CACHE adını da değiştirin (ör. tarih ekleyin).
 
 4) VERİ
    Hasta girdileri cihazda saklanmaz. Yalnızca "Model parametreleri"

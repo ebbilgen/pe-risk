@@ -1,5 +1,5 @@
 /* Preeklampsi Risk Hesaplayıcısı: çevrimdışı önbellek. Dosyaları güncellediğinizde CACHE adını değiştirin. */
-const CACHE = 'pe-fmf-v3-2026-12-06';
+const CACHE = 'pe-fmf-v4-2026-12-14';
 const FONTS = CACHE + '-fonts';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
